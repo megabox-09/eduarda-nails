@@ -227,6 +227,9 @@ summary::after{content:"+";font-size:1.3rem;color:var(--lilac);font-weight:400}
 details[open] summary::after{content:"–"}
 details p{margin-top:10px;color:var(--muted);font-size:.93rem}
 
+.flex-note{margin:-4px 0 16px;padding:12px 14px;border-radius:12px;background:var(--lav-soft);color:var(--lilac-dark);font-size:.9rem;line-height:1.45}
+.flex-note a{color:var(--lilac-dark);font-weight:600;text-decoration:underline}
+.info .flex-note{margin:14px 0 0}
 /* footer */
 footer{padding:40px 0 60px;border-top:1px solid var(--line);font-size:.88rem;color:var(--muted)}
 footer .wrap{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;align-items:center}
@@ -406,6 +409,7 @@ body.loading{overflow:hidden}
         <div class="pane" id="pane3">
           <h3>Escolha o horário</h3>
           <p class="sub" id="slotsSub"></p>
+          <p class="flex-note" id="flexNote" hidden>✨ Dezembro com agenda flexível! Não achou o horário que precisa? <a id="flexWa" target="_blank" rel="noopener">Chame no WhatsApp</a> que a gente tenta encaixar você.</p>
           <div id="slots"></div>
           <div class="actions"><button class="btn btn-ghost" data-back="2">← Voltar</button><button class="btn btn-rose" id="next3" disabled>Seus dados →</button></div>
         </div>
@@ -462,6 +466,7 @@ body.loading{overflow:hidden}
         <div class="ico">⌚</div>
         <h3>Horário de atendimento</h3>
         <ul class="hours" id="hoursList"></ul>
+        <p class="flex-note" id="flexInfo" hidden>✨ Em dezembro a agenda fica flexível por causa do movimento maior. Precisa de outro horário? Fale no WhatsApp.</p>
       </div>
       <div class="info">
         <div class="ico">📍</div>
@@ -523,22 +528,25 @@ const CONFIG = {
     { id:"manut",   nome:"Manutenção do alongamento", desc:"Reposição do crescimento, reforço e nova esmaltação em gel.",                          dur:120, preco:130, ico:"🔁" },
     { id:"banho",   nome:"Banho de gel",              desc:"Fortalece a unha natural com camada fina de gel e esmaltação.",                        dur:90,  preco:100, ico:"💎" },
     { id:"nailart", nome:"Nail art personalizada",    desc:"Desenhos, francesinha, pedrarias, efeitos. Traga sua referência!",                    dur:60,  preco:40,  ico:"🎨", adicional:true },
-    { id:"pedi",    nome:"Pedicure com gel",          desc:"Cuidado completo dos pés com esmaltação em gel.",                                       dur:75,  preco:80,  ico:"🦶" },
-    { id:"remocao", nome:"Remoção de gel",            desc:"Remoção segura sem danificar a unha natural, com hidratação.",                          dur:30,  preco:30,  ico:"🧴" },
+    { id:"pedi",    nome:"Pedicure",                  desc:"Cuidado completo dos pés: cutilagem, lixamento e esmaltação.",                         dur:75,  preco:35,  ico:"🦶" },
+    { id:"remocao", nome:"Remoção de gel",            desc:"Remoção segura sem danificar a unha natural, com hidratação.",                          dur:30,  preco:50,  ico:"🧴" },
   ],
 
   // Agenda: 0=domingo … 6=sábado. Cada dia tem faixas [inicio, fim] em "HH:MM".
   horarios: {
     0: [],                                     // domingo fechado
-    1: [],                                     // segunda fechado
-    2: [["09:00","12:00"],["13:00","19:00"]],  // terça
-    3: [["09:00","12:00"],["13:00","19:00"]],
-    4: [["09:00","12:00"],["13:00","19:00"]],
-    5: [["09:00","12:00"],["13:00","19:00"]],
-    6: [["08:00","14:00"]],                    // sábado
+    1: [["08:00","21:00"]],                    // segunda
+    2: [["08:00","21:00"]],                    // terça
+    3: [["08:00","21:00"]],                    // quarta
+    4: [["08:00","21:00"]],                    // quinta
+    5: [["08:00","21:00"]],                    // sexta
+    6: [["08:00","21:00"]],                    // sábado
   },
   passoMin: 30,          // intervalo entre horários oferecidos
   antecedenciaMin: 120,  // mínimo de 2 h antes
+  // Meses de agenda flexível (1=jan … 12=dez): mais opções de horário,
+  // menos antecedência e aviso para encaixes pelo WhatsApp.
+  flex: { meses:[12], passoMin:15, antecedenciaMin:60 },
   diasFuturos: 45,       // até quantos dias à frente pode agendar
   // Datas fechadas (feriados, folgas): "AAAA-MM-DD"
   fechados: ["2026-11-02","2026-11-15","2026-12-25","2027-01-01"],
@@ -578,6 +586,8 @@ function ocupadosDoDia(dia){
   return [...a, ...b].map(([i,f]) => [toMin(i), toMin(f)]);
 }
 
+function ehFlex(d){ return !!CONFIG.flex && CONFIG.flex.meses.includes(d.getMonth()+1); }
+
 /* horários livres de um dia para uma duração */
 function slotsDoDia(d, dur){
   const dia = ymd(d);
@@ -586,10 +596,13 @@ function slotsDoDia(d, dur){
   const ocup = ocupadosDoDia(dia);
   const now = new Date();
   const hoje = ymd(now) === dia;
-  const minInicio = hoje ? (now.getHours()*60 + now.getMinutes() + CONFIG.antecedenciaMin) : -1;
+  const flex = ehFlex(d);
+  const passo = flex ? CONFIG.flex.passoMin : CONFIG.passoMin;
+  const antec = flex ? CONFIG.flex.antecedenciaMin : CONFIG.antecedenciaMin;
+  const minInicio = hoje ? (now.getHours()*60 + now.getMinutes() + antec) : -1;
   const out = [];
   for (const [ini,fim] of faixas){
-    for (let t = toMin(ini); t + dur <= toMin(fim); t += CONFIG.passoMin){
+    for (let t = toMin(ini); t + dur <= toMin(fim); t += passo){
       if (t < minInicio) continue;
       const choca = ocup.some(([oi,of]) => t < of && t+dur > oi);
       out.push({ t, hm: toHM(t), livre: !choca });
@@ -671,6 +684,8 @@ function renderSlots(){
   const d = parseYMD(state.dia);
   const slots = slotsDoDia(d, state.servico.dur);
   $("#slotsSub").textContent = `${dateLong(d)} · ${state.servico.nome} (${durTxt(state.servico.dur)})`;
+  $("#flexNote").hidden = !ehFlex(d);
+  $("#flexWa").href = `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(`Olá, Eduarda! Queria um encaixe para ${state.servico.nome} no dia ${d.toLocaleDateString("pt-BR")}.`)}`;
   if (!slots.length){ $("#slots").innerHTML = `<div class="none">Sem horários neste dia. Escolha outro dia.</div>`; return; }
   const grupos = { "Manhã":[], "Tarde":[] };
   slots.forEach(s => (s.t < 12*60 ? grupos["Manhã"] : grupos["Tarde"]).push(s));
@@ -782,11 +797,12 @@ $("#confirm").onclick = () => {
    Infos estáticas
    ===================================================================== */
 function renderInfo(){
-  $("#hoursList").innerHTML = [2,3,4,5,6,0,1].map(dw => {
+  $("#hoursList").innerHTML = [1,2,3,4,5,6,0].map(dw => {
     const f = CONFIG.horarios[dw];
     const txt = f.length ? f.map(([a,b])=>`${a} – ${b}`).join(" / ") : "Fechado";
     return `<li class="${f.length?"":"off"}"><span>${DOW[dw].replace("-feira","")}</span><b>${txt}</b></li>`;
   }).join("");
+  $("#flexInfo").hidden = !ehFlex(new Date());
   $("#addrTxt").textContent = CONFIG.endereco;
   $("#mapsLink").href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(CONFIG.mapsQuery);
   $("#waDirect").href = `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent("Olá, Eduarda! Vim pelo site e tenho uma dúvida.")}`;
